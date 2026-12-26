@@ -6,6 +6,8 @@ Two properties drive behaviour elsewhere: ``http_status`` decides what the clien
 
 from __future__ import annotations
 
+from llmgate.types import AttemptRecord
+
 
 class GatewayError(Exception):
     http_status: int = 500
@@ -16,6 +18,8 @@ class GatewayError(Exception):
         super().__init__(message or self.code)
         self.message = message or self.code
         self.retry_after = retry_after
+        # Upstream calls made before giving up, so a failed request is recorded in full.
+        self.attempts: list[AttemptRecord] = []
 
 
 # --- caused by the client -------------------------------------------------------------------
