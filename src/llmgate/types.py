@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 NANOUSD_PER_USD = 1_000_000_000
 
@@ -29,6 +29,30 @@ class Message(BaseModel):
     role: Literal["system", "user", "assistant"]
     content: str
 
+    @field_validator("content", mode="before")
+    @classmethod
+    def _join_text_parts(cls, value: Any) -> Any:
+        """Many clients send plain text as ``[{"type": "text", "text": "..."}]``."""
+        if not isinstance(value, list):
+            return value
+        if not all(isinstance(part, dict) and part.get("type") == "text" for part in value):
+            raise ValueError("only text content is supported")
+        return "".join(str(part.get("text", "")) for part in value)
+
+
+# Parameters that change what a correct answer looks like. Ignoring one would return a wrong answer
+# with status 200, so they are refused; anything else unknown is ignored.
+_UNSUPPORTED = (
+    "tools",
+    "tool_choice",
+    "functions",
+    "function_call",
+    "response_format",
+    "stop",
+    "logprobs",
+    "modalities",
+)
+
 
 class ChatRequest(BaseModel):
     """The supported subset of the OpenAI chat-completions request.
@@ -45,6 +69,22 @@ class ChatRequest(BaseModel):
     stream: bool = False
     # Gateway extension: false skips both cache lookup and cache store for this request.
     cache: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_openai_fields(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        # Null and false mean "not used", and some clients send every field they know.
+        used = [name for name in _UNSUPPORTED if data.get(name) not in (None, False, [])]
+        if data.get("n") not in (None, 1):
+            used.append("n")
+        if used:
+            raise ValueError(f"not supported by this gateway: {', '.join(used)}")
+        # OpenAI's newer name for the same limit.
+        if data.get("max_tokens") is None and "max_completion_tokens" in data:
+            data = {**data, "max_tokens": data["max_completion_tokens"]}
+        return data
 
     @property
     def last_user_text(self) -> str:

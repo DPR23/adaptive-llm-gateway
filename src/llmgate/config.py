@@ -56,8 +56,10 @@ class ResilienceConfig(_Strict):
     backoff_cap_s: float = 2.0
     # Budget for the whole request across every retry and failover; streams: until first token.
     deadline_s: float = 60.0
-    breaker_window: int = 20
-    breaker_min_calls: int = 5
+    # Opens when this share of the last breaker_window calls to start has failed. Smaller windows
+    # trip by chance: at 20 calls, a model failing 20% of the time trips within seconds under load.
+    breaker_window: int = Field(default=50, ge=1)
+    breaker_min_calls: int = Field(default=10, ge=1)
     breaker_failure_ratio: float = 0.5
     breaker_open_s: float = 10.0
 

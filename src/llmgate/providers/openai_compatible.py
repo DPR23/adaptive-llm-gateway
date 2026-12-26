@@ -17,11 +17,11 @@ from llmgate.providers._common import (
     MAX_KEEPALIVE_CONNECTIONS,
     collect,
     error_class,
-    estimate_usage,
     parse_retry_after,
     rejection_detail,
 )
 from llmgate.providers._sse import iter_events
+from llmgate.tokens import estimate_usage
 from llmgate.types import Completion, ProviderRequest, StreamChunk, Usage
 
 logger = logging.getLogger(__name__)

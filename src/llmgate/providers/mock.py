@@ -18,7 +18,7 @@ from llmgate.errors import (
     ProviderTimeout,
     ProviderUnavailable,
 )
-from llmgate.providers._common import estimate_usage
+from llmgate.tokens import estimate_usage
 from llmgate.types import Completion, ProviderRequest, StreamChunk
 
 # One chunk is one token under the same four-characters rule estimate_usage applies.

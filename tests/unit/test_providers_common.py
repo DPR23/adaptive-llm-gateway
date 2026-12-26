@@ -7,11 +7,11 @@ import pytest
 from llmgate import errors
 from llmgate.providers._common import (
     error_class,
-    estimate_usage,
     parse_retry_after,
     rejection_detail,
 )
 from llmgate.providers._sse import SSEDecoder
+from llmgate.tokens import estimate_usage
 from llmgate.types import Message, Usage
 
 

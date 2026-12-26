@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import heapq
 import random
 
 import pytest
 
+from llmgate.config import ResilienceConfig
 from llmgate.errors import (
     ProviderAuthFailed,
     ProviderError,
@@ -73,11 +75,59 @@ def test_stays_closed_below_the_failure_ratio(breaker: CircuitBreaker) -> None:
     assert breaker.state == "closed"
 
 
-def test_a_success_that_completes_the_minimum_can_still_open_it(breaker: CircuitBreaker) -> None:
-    admit(breaker).failure()
-    admit(breaker).failure()
-    admit(breaker).success()
+def test_calls_still_running_count_as_not_failed(breaker: CircuitBreaker) -> None:
+    # Fast failures come back before slow answers. Counted alone they would look like an outage.
+    running = [admit(breaker) for _ in range(40)]
+    for permit in running[::4]:
+        permit.failure()
+    assert breaker.state == "closed"
+
+
+def test_failures_may_arrive_in_any_order(breaker: CircuitBreaker) -> None:
+    calls = [admit(breaker) for _ in range(4)]
+    calls[3].failure()
+    calls[0].failure()
     assert breaker.state == "open"
+
+
+def test_a_failure_from_before_the_window_is_ignored(breaker: CircuitBreaker) -> None:
+    calls = [admit(breaker) for _ in range(9)]
+    calls[8].failure()
+    for old in calls[:5]:
+        old.failure()
+    assert breaker.state == "closed"
+    calls[5].failure()
+    assert breaker.state == "open"
+
+
+@pytest.mark.parametrize(("failure_rate", "opens"), [(0.1, 0), (0.2, 0), (0.6, 20), (1.0, 20)])
+def test_default_settings_under_load(failure_rate: float, opens: int) -> None:
+    """1,000 calls start per second; failures take 0.1 s and answers 1 s. 20 seeded runs of 3 s."""
+    settings = ResilienceConfig()
+
+    def opened(seed: int) -> bool:
+        rng, clock = random.Random(seed), Clock()
+        breaker = CircuitBreaker(
+            window=settings.breaker_window,
+            min_calls=settings.breaker_min_calls,
+            failure_ratio=settings.breaker_failure_ratio,
+            open_s=settings.breaker_open_s,
+            clock=clock,
+        )
+        running: list[tuple[float, int, Permit, bool]] = []
+        for number in range(3000):
+            start = number / 1000
+            while running and running[0][0] <= start:
+                _, _, permit, failed = heapq.heappop(running)
+                permit.failure() if failed else permit.success()
+            if breaker.state != "closed":
+                return True
+            failed = rng.random() < failure_rate
+            took = (0.1 if failed else 1.0) * rng.uniform(0.8, 1.2)
+            heapq.heappush(running, (start + took, number, admit(breaker), failed))
+        return False
+
+    assert sum(opened(seed) for seed in range(20)) == opens
 
 
 def test_old_outcomes_leave_the_window(breaker: CircuitBreaker) -> None:
@@ -149,10 +199,9 @@ def test_closing_forgets_the_failures_from_before(breaker: CircuitBreaker, clock
     assert breaker.state == "closed"
 
 
-def test_release_is_not_an_outcome_when_closed(breaker: CircuitBreaker) -> None:
+def test_a_released_call_is_not_a_failure(breaker: CircuitBreaker) -> None:
     for _ in range(10):
         admit(breaker).release()
-    admit(breaker).failure()
     admit(breaker).failure()
     assert breaker.state == "closed"
 
@@ -171,12 +220,12 @@ def test_settling_twice_counts_once(breaker: CircuitBreaker) -> None:
 def test_a_call_from_before_the_trip_cannot_decide_or_free_the_probe(
     breaker: CircuitBreaker, clock: Clock, settle
 ) -> None:
-    slow = admit(breaker)
     trip(breaker)
+    slow = Permit(breaker, epoch=0, number=4)
     settle(slow)
     assert breaker.state == "open"
 
-    slow_too = Permit(breaker, epoch=0)
+    slow_too = Permit(breaker, epoch=0, number=1)
     clock.now += 10
     admit(breaker)
     settle(slow_too)
@@ -202,10 +251,13 @@ def test_answering_probe_closes_the_breaker_and_its_later_failure_still_counts(
 def test_answering_changes_nothing_when_closed_or_stale(
     breaker: CircuitBreaker, clock: Clock
 ) -> None:
-    stale = admit(breaker)
-    stale.answering()
+    admit(breaker).answering()
     assert breaker.state == "closed"
-    trip(breaker)
+    trip_after = [admit(breaker) for _ in range(4)]
+    stale = trip_after.pop()
+    for permit in trip_after:
+        permit.failure()
+    assert breaker.state == "open"
     clock.now += 10
     admit(breaker)
     stale.answering()

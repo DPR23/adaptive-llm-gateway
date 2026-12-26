@@ -1,10 +1,10 @@
-"""What the adapters share: error classification, Retry-After, token estimates."""
+"""What the adapters share: error classification and Retry-After."""
 
 from __future__ import annotations
 
 import math
 import time
-from collections.abc import AsyncIterable, Iterable
+from collections.abc import AsyncIterable
 from datetime import UTC
 from email.utils import parsedate_to_datetime
 
@@ -16,13 +16,12 @@ from llmgate.errors import (
     ProviderTimeout,
     ProviderUnavailable,
 )
-from llmgate.types import Completion, Message, StreamChunk, Usage
+from llmgate.types import Completion, StreamChunk
 
 # Matches the pool the vendor SDKs use. The httpx default (100) would cap concurrent streams.
 MAX_CONNECTIONS = 1000
 MAX_KEEPALIVE_CONNECTIONS = 100
 
-_CHARS_PER_TOKEN = 4
 _MAX_DETAIL_CHARS = 300
 
 _CLASS_BY_STATUS: dict[int, type[ProviderError]] = {
@@ -73,15 +72,6 @@ def parse_retry_after(value: str | None, now: float | None = None) -> float | No
             when = when.replace(tzinfo=UTC)
         seconds = when.timestamp() - (time.time() if now is None else now)
     return max(0.0, seconds) if math.isfinite(seconds) else None
-
-
-def estimate_usage(messages: Iterable[Message], completion_chars: int) -> Usage:
-    """Roughly four characters per token: right for English prose, too low for code and CJK."""
-    prompt_chars = sum(len(message.content) for message in messages)
-    return Usage(
-        prompt_tokens=math.ceil(prompt_chars / _CHARS_PER_TOKEN),
-        completion_tokens=math.ceil(completion_chars / _CHARS_PER_TOKEN),
-    )
 
 
 async def collect(chunks: AsyncIterable[StreamChunk]) -> Completion:
