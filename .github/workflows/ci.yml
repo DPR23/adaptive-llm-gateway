@@ -85,6 +85,11 @@ jobs:
           path: models
           key: embedding-model-${{ hashFiles('scripts/download_model.py') }}
       - run: make install
+      # The chaos tests kill and freeze a Redis of their own. Masked, so that the package does not
+      # start a server on the port the service container uses.
+      - run: |
+          sudo systemctl mask redis-server.service
+          sudo apt-get install --yes redis-server
       - run: python -m pytest tests/integration
 
   stack:

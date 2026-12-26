@@ -118,8 +118,11 @@ class RequestLog:
         """Write what is queued, but do not let a dead database hold up shutdown."""
         self._closing.set()
         if self._writer is not None:
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._writer, timeout_s)
+            # Not wait_for: that also waits for the cancelled writer to clean up, and handing its
+            # connection back to the pool waits for a server that may never answer. The pool is
+            # closed next, which breaks that connection.
+            await asyncio.wait({self._writer}, timeout=timeout_s)
+            self._writer.cancel()
         if self._queue:
             self._drop(len(self._queue))
             self._queue.clear()

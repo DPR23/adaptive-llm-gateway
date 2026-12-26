@@ -109,6 +109,9 @@ class Pipeline:
         self._baseline = cfg.models[cfg.models_in(Tier.STRONG)[0]]
         # The event loop only keeps weak references to tasks; this set keeps them alive.
         self._background: set[asyncio.Task[Any]] = set()
+        self._open_calls = 0
+        self._no_open_calls = asyncio.Event()
+        self._no_open_calls.set()
 
     def start(
         self, request: ChatRequest, *, request_id: str, tenant: str, limits: TenantConfig
@@ -122,6 +125,8 @@ class Pipeline:
             cache=CacheOutcome.BYPASS,
             created_at=time.time(),
         )
+        self._open_calls += 1
+        self._no_open_calls.clear()
         return Call(request, limits, record, started=self._clock())
 
     def reject(self, error: BaseException, *, request_id: str, tenant: str) -> None:
@@ -305,6 +310,9 @@ class Pipeline:
         record.latency_s = self._clock() - call.started
         record.overhead_s = max(0.0, record.latency_s - call.upstream_s - call.client_s)
         self._emit(record, error)
+        self._open_calls -= 1
+        if not self._open_calls:
+            self._no_open_calls.set()
 
     def _emit(self, record: RequestRecord, error: BaseException | None) -> None:
         if isinstance(error, GatewayError):
@@ -334,10 +342,19 @@ class Pipeline:
             logger.error("a background write failed (%s)", type(error).__name__)
 
     async def drain(self, timeout_s: float = 5.0) -> None:
-        """Wait for the writes that outlived their request. Call before closing the stores."""
+        """Wait for requests to end and for their writes. Call before closing the stores."""
+        deadline = asyncio.get_running_loop().time() + timeout_s
+        try:
+            # A server that runs out of patience cancels its requests but does not wait for them.
+            # Closing the stores now would lose their records and charges.
+            async with asyncio.timeout_at(deadline):
+                await self._no_open_calls.wait()
+        except TimeoutError:
+            logger.error("shutdown abandoned %d unfinished requests", self._open_calls)
         if not self._background:
             return
-        _, late = await asyncio.wait(set(self._background), timeout=timeout_s)
+        remaining = max(0.0, deadline - asyncio.get_running_loop().time())
+        _, late = await asyncio.wait(set(self._background), timeout=remaining)
         if late:
             logger.error("shutdown abandoned %d background writes", len(late))
             for task in late:

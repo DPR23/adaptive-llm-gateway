@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import suppress
@@ -13,8 +14,6 @@ from pydantic import BaseModel, ValidationError, field_validator
 
 from llmgate.errors import ProviderError, ProviderRejected, ProviderTimeout, ProviderUnavailable
 from llmgate.providers._common import (
-    MAX_CONNECTIONS,
-    MAX_KEEPALIVE_CONNECTIONS,
     collect,
     error_class,
     parse_retry_after,
@@ -27,6 +26,12 @@ from llmgate.types import Completion, ProviderRequest, StreamChunk, Usage
 logger = logging.getLogger(__name__)
 
 _EOF_WAIT_S = 0.25
+
+# Together these allow 1,000 concurrent calls per provider. One pool of that size works badly: httpx
+# stops reusing connections once more than max_keepalive_connections are open, busy ones included,
+# and with that limit raised it scans every connection on each call.
+_POOLS = 10
+_CONNECTIONS_PER_POOL = 100
 
 _QUOTA_EXHAUSTED = "insufficient_quota"
 _STATUS_BY_NAME = {
@@ -97,19 +102,27 @@ class OpenAICompatibleProvider:
         self._api_key = api_key
         self._max_tokens_field = max_tokens_field
         self._warned_no_usage = False
-        self._client = httpx.AsyncClient(
-            base_url=base_url,
-            headers={"Authorization": f"Bearer {api_key}"} if api_key else None,
-            timeout=httpx.Timeout(read_timeout_s, connect=connect_timeout_s),
-            limits=httpx.Limits(
-                max_connections=MAX_CONNECTIONS,
-                max_keepalive_connections=MAX_KEEPALIVE_CONNECTIONS,
-            ),
-            transport=transport,
-        )
+        # Shared, because loading the certificates takes longer than everything else here.
+        tls = httpx.create_ssl_context()
+        self._clients = [
+            httpx.AsyncClient(
+                base_url=base_url,
+                headers={"Authorization": f"Bearer {api_key}"} if api_key else None,
+                timeout=httpx.Timeout(read_timeout_s, connect=connect_timeout_s),
+                limits=httpx.Limits(
+                    max_connections=_CONNECTIONS_PER_POOL,
+                    max_keepalive_connections=_CONNECTIONS_PER_POOL,
+                ),
+                verify=tls,
+                transport=transport,
+            )
+            for _ in range(_POOLS)
+        ]
+        self._next_client = itertools.cycle(self._clients)
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        for client in self._clients:
+            await client.aclose()
 
     async def complete(self, request: ProviderRequest) -> Completion:
         return await collect(self.stream(request))
@@ -120,7 +133,7 @@ class OpenAICompatibleProvider:
         chars = 0
         done = False
         try:
-            async with self._client.stream(
+            async with next(self._next_client).stream(
                 "POST", "chat/completions", json=self._payload(request)
             ) as response:
                 if not response.is_success:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import traceback
@@ -330,3 +331,39 @@ async def test_repr_hides_the_key_and_aclose_closes_the_pool() -> None:
     await provider.aclose()
     with pytest.raises(RuntimeError, match="closed"):
         await provider.complete(REQUEST)
+
+
+async def test_connections_are_reused_with_many_concurrent_calls() -> None:
+    """One big httpx pool opens a new connection per call once more than 100 are open."""
+    opened = 0
+    answer = event("x", "stop") + DONE
+    head = b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: %d\r\n\r\n"
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        nonlocal opened
+        opened += 1
+        with contextlib.suppress(asyncio.IncompleteReadError, ConnectionError):
+            while True:
+                request = (await reader.readuntil(b"\r\n\r\n")).lower()
+                await reader.readexactly(int(request.split(b"content-length: ")[1].split()[0]))
+                waiting.append(None)
+                await everyone_is_here.wait()
+                writer.write(head % len(answer) + answer)
+        writer.close()
+
+    callers = 150
+    async with await asyncio.start_server(serve, "127.0.0.1", 0, backlog=callers) as server:
+        port = server.sockets[0].getsockname()[1]
+        provider = OpenAICompatibleProvider("up", base_url=f"http://127.0.0.1:{port}/v1")
+        for _ in range(3):
+            # Every call of a round is in flight before the first one is answered.
+            waiting: list[None] = []
+            everyone_is_here = asyncio.Event()
+            calls = [asyncio.create_task(provider.complete(REQUEST)) for _ in range(callers)]
+            async with asyncio.timeout(10):
+                while len(waiting) < callers:  # noqa: ASYNC110 - the server fills it
+                    await asyncio.sleep(0.001)
+                everyone_is_here.set()
+                await asyncio.gather(*calls)
+        await provider.aclose()
+    assert opened == callers

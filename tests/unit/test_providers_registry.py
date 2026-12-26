@@ -52,8 +52,8 @@ async def test_http_providers_get_key_timeouts_and_options(monkeypatch: pytest.M
         openai_compatible(api_key_env="UP_KEY", read_timeout_s=7, options=options)
     )["up"]
     assert isinstance(openai, OpenAICompatibleProvider)
-    assert openai._client.headers["authorization"] == f"Bearer {KEY}"
-    assert (openai._client.timeout.connect, openai._client.timeout.read) == (2.0, 7)
+    assert openai._clients[0].headers["authorization"] == f"Bearer {KEY}"
+    assert (openai._clients[0].timeout.connect, openai._clients[0].timeout.read) == (2.0, 7)
     assert openai._max_tokens_field == "max_completion_tokens"
 
     messages_api = build_providers(

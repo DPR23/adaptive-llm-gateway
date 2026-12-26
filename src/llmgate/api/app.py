@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from http import HTTPStatus
@@ -42,6 +44,8 @@ from llmgate.routing.model import RouterModel
 from llmgate.routing.policies import build_policy
 from llmgate.types import RequestRecord
 
+logger = logging.getLogger(__name__)
+
 
 def create_app(
     cfg: GatewayConfig,
@@ -79,7 +83,7 @@ def create_app(
             pool: asyncpg.Pool | None = None
             if cfg.postgres_dsn is not None:
                 pool = await asyncpg.create_pool(cfg.postgres_dsn, min_size=1)
-                closing.push_async_callback(pool.close)
+                closing.push_async_callback(_close_pool, pool)
 
             route, drift = policy, None
             if route is None:
@@ -139,6 +143,15 @@ async def _http_error(request: Request, error: Exception) -> JSONResponse:
 
 async def _any_error(request: Request, error: Exception) -> JSONResponse:
     return error_response(error)
+
+
+async def _close_pool(pool: asyncpg.Pool) -> None:
+    # A polite close waits for the server to answer on every connection. If the network swallows
+    # packets that never happens, so after a second the connections are dropped instead.
+    try:
+        await asyncio.wait_for(pool.close(), 1.0)
+    except TimeoutError:
+        logger.warning("Postgres did not answer at shutdown; its connections were dropped")
 
 
 def _build_embedder(cfg: GatewayConfig) -> Embedder:

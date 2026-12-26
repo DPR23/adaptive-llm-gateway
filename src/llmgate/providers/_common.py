@@ -18,10 +18,6 @@ from llmgate.errors import (
 )
 from llmgate.types import Completion, StreamChunk
 
-# Matches the pool the vendor SDKs use. The httpx default (100) would cap concurrent streams.
-MAX_CONNECTIONS = 1000
-MAX_KEEPALIVE_CONNECTIONS = 100
-
 _MAX_DETAIL_CHARS = 300
 
 _CLASS_BY_STATUS: dict[int, type[ProviderError]] = {
