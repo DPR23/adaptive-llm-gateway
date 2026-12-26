@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -31,8 +31,8 @@ class Provider(Protocol):
 
     async def complete(self, request: ProviderRequest) -> Completion: ...
 
-    # Implemented as an async generator. Raises before the first yield if the call never started.
-    def stream(self, request: ProviderRequest) -> AsyncIterator[StreamChunk]: ...
+    # A generator, not just an iterator: callers must be able to aclose() the upstream call.
+    def stream(self, request: ProviderRequest) -> AsyncGenerator[StreamChunk, None]: ...
 
     async def aclose(self) -> None: ...
 

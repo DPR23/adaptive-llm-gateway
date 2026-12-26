@@ -7,7 +7,7 @@ import random
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import NoReturn, Self, TypeVar, cast
+from typing import NoReturn, Self, TypeVar
 
 from llmgate.config import GatewayConfig, ModelConfig
 from llmgate.errors import (
@@ -306,8 +306,7 @@ async def _complete(provider: Provider, request: ProviderRequest) -> Completion:
 async def _open_stream(
     provider: Provider, request: ProviderRequest
 ) -> tuple[StreamChunk, AsyncGenerator[StreamChunk, None]]:
-    # The Provider protocol promises an async generator but is typed as its supertype.
-    upstream = cast(AsyncGenerator[StreamChunk, None], provider.stream(request))
+    upstream = provider.stream(request)
     async for chunk in upstream:
         # OpenAI-style APIs open with an empty role chunk. Taking it for the first token would end
         # the chance to fail over too early and make TTFT look better than it is.

@@ -25,7 +25,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-anthropic = ["anthropic>=2.0"]
+anthropic = ["anthropic>=2.25"]
 ml = ["pandas>=2.2", "scikit-learn>=1.10", "lightgbm>=4.5", "matplotlib>=3.9"]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "fakeredis[lua]>=2.25", "ruff>=0.6", "mypy>=1.11"]
 
