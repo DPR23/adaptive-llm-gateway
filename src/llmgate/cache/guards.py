@@ -66,10 +66,11 @@ _UNITS = {
 _NEGATIONS = frozenset({"not", "no", "never", "without", "cannot", "cant", "dont", "wont", "isnt"})
 
 # Words in the same position are opposites. Any form of one side vetoes any form of the other.
+# The positions matter to ml/cache_eval/edits.py, so "lower" is listed for both raise and higher.
 ANTONYMS = (
     ("increase increases increased increasing", "decrease decreases decreased decreasing"),
     # "lower" is not opposed to "high": "lower my blood pressure" is what "high" pressure needs.
-    ("raise higher raises raised raising", "lower lowers lowered lowering"),
+    ("raise higher raises raised raising", "lower lower lowers lowered lowering"),
     ("high", "low"),
     ("gain gains gained gaining", "lose loses lost losing"),
     ("start starts started starting", "stop stops stopped stopping"),
