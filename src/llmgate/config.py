@@ -76,8 +76,8 @@ class RoutingConfig(_Strict):
     policy: Literal["learned", "always_strong", "always_weak", "random"] = "learned"
     artifact: str = "artifacts/router"
     # Send to the strong tier when score >= threshold. None uses the artifact's own default.
-    threshold: float | None = None
-    random_strong_fraction: float = 0.5
+    threshold: float | None = Field(default=None, ge=0, le=1)
+    random_strong_fraction: float = Field(default=0.5, ge=0, le=1)
     # Share of traffic held out to always_strong, to keep measuring the router. 0 disables it.
     holdout_fraction: float = Field(default=0.0, ge=0, le=1)
     seed: str = "llmgate"
