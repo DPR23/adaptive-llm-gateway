@@ -7,7 +7,6 @@ import logging
 import math
 import time
 from collections.abc import Awaitable, Callable
-from typing import TypeVar
 
 from redis.asyncio import BlockingConnectionPool, Redis
 from redis.asyncio.retry import Retry
@@ -15,7 +14,6 @@ from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 
 logger = logging.getLogger(__name__)
-T = TypeVar("T")
 
 # Upper bound on what an unreachable Redis adds to each call.
 DEFAULT_TIMEOUT_S = 0.25
@@ -54,7 +52,7 @@ class FailOpen:
         self._next_log_at = -math.inf
         self._failures = 0
 
-    async def run(self, operation: Awaitable[T], fallback: T) -> T:
+    async def run[T](self, operation: Awaitable[T], fallback: T) -> T:
         try:
             async with asyncio.timeout(self._timeout_s):
                 return await operation

@@ -7,7 +7,7 @@ import random
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import NoReturn, Self, TypeVar
+from typing import NoReturn, Self
 
 from llmgate.config import GatewayConfig, ModelConfig
 from llmgate.errors import (
@@ -24,9 +24,6 @@ from llmgate.interfaces import NullTelemetry, Provider, Telemetry
 from llmgate.resilience.backoff import retry_delay
 from llmgate.resilience.breaker import BreakerState, CircuitBreaker, Permit, counts_as_failure
 from llmgate.types import AttemptRecord, ChatRequest, Completion, ProviderRequest, StreamChunk
-
-T = TypeVar("T")
-E = TypeVar("E", bound=GatewayError)
 
 _NO_TELEMETRY = NullTelemetry()
 _EMPTY_CHUNK = StreamChunk()
@@ -172,7 +169,7 @@ class Executor:
     def breaker_states(self) -> dict[str, str]:
         return {alias: breaker.state.value for alias, breaker in self._breakers.items()}
 
-    async def _first_success(
+    async def _first_success[T](
         self,
         candidates: Sequence[str],
         request: ChatRequest,
@@ -212,7 +209,7 @@ class Executor:
                 await self._sleep(delay)
         _raise_all_failed(errors, attempts)
 
-    async def _attempt(
+    async def _attempt[T](
         self,
         alias: str,
         attempt: int,
@@ -331,6 +328,6 @@ def _raise_all_failed(errors: dict[str, ProviderError], attempts: list[AttemptRe
     raise _with_attempts(failure, attempts) from next(reversed(errors.values()), None)
 
 
-def _with_attempts(error: E, attempts: list[AttemptRecord]) -> E:
+def _with_attempts[E: GatewayError](error: E, attempts: list[AttemptRecord]) -> E:
     error.attempts = attempts
     return error

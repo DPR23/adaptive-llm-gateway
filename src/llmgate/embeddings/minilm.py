@@ -8,10 +8,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
 from tokenizers import Padding, Tokenizer, Truncation
 
 from llmgate.interfaces import Vector
+
+# The official wheel reports usage to Microsoft by default. Only read when the library loads.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+import onnxruntime as ort
 
 DEFAULT_DIR = Path(os.environ.get("LLMGATE_MODEL_DIR", "models")) / "all-MiniLM-L6-v2"
 MAX_TOKENS = 256
