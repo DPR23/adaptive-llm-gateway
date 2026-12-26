@@ -1,0 +1,32 @@
+# Two local models behind Ollama. Install it, then: ollama pull llama3.2:3b && ollama pull llama3.1:8b
+#
+# Prices are zero because nobody bills for local tokens, so the savings panels stay empty: here the
+# router buys speed, not money. To see what the traffic would cost with a vendor, enter that vendor's
+# prices. They change, so check them first.
+providers:
+  ollama:
+    kind: openai_compatible
+    base_url: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434/v1}
+    # The first request loads the model from disk, and a CPU may think for a while.
+    read_timeout_s: 180
+
+models:
+  small:
+    { provider: ollama, upstream_model: "llama3.2:3b", tier: weak, input_usd_per_mtok: 0, output_usd_per_mtok: 0 }
+  large:
+    { provider: ollama, upstream_model: "llama3.1:8b", tier: strong, input_usd_per_mtok: 0, output_usd_per_mtok: 0 }
+
+tenants:
+  # The key is "demo-key". Fine on localhost, nowhere else.
+  local:
+    api_key_sha256: c48a01f49fd0f2cc404bc3cbbc80e91457a3d41bb429a695243de4c61794155c
+    requests_per_minute: 600
+    burst: 100
+
+resilience:
+  # One local server backs both models, so a retry rarely helps and only adds load.
+  max_attempts: 1
+  deadline_s: 240
+
+redis_url: ${LLMGATE_REDIS_URL:-}
+postgres_dsn: ${LLMGATE_POSTGRES_DSN:-}

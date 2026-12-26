@@ -1,0 +1,76 @@
+# A starting point for a real deployment. Copy it, then read every line.
+#
+# Prices are US dollars per million tokens and THEY CHANGE. Check each vendor's price list before
+# you deploy and again regularly: budgets, cost metrics and the savings figure all rest on them.
+#
+# Every ${VARIABLE} below without a default must be set, or the gateway refuses to start.
+providers:
+  anthropic:
+    kind: anthropic
+    api_key_env: ANTHROPIC_API_KEY
+    read_timeout_s: 60
+  # Any OpenAI-compatible API run by a different company, so that one outage cannot take out both.
+  fallback:
+    kind: openai_compatible
+    base_url: ${FALLBACK_BASE_URL}
+    api_key_env: FALLBACK_API_KEY
+    read_timeout_s: 60
+
+# Order matters: within a tier the first model is the primary, the next one its failover.
+models:
+  claude-haiku:
+    provider: anthropic
+    upstream_model: claude-haiku-5-5
+    tier: weak
+    # For prompts up to 100,000 tokens. Longer ones cost five times as much, which a flat price
+    # cannot express, so their cost is under-reported.
+    input_usd_per_mtok: 0.10
+    output_usd_per_mtok: 0.50
+    # Both Claude models think before they answer, and thinking counts towards this limit.
+    default_max_tokens: 16000
+  fallback-small:
+    provider: fallback
+    upstream_model: ${FALLBACK_SMALL_MODEL}
+    tier: weak
+    input_usd_per_mtok: ${FALLBACK_SMALL_INPUT_USD_PER_MTOK}
+    output_usd_per_mtok: ${FALLBACK_SMALL_OUTPUT_USD_PER_MTOK}
+  # The primary strong model is also the baseline that savings are measured against.
+  # Anthropic requires 30-day data retention for Claude Opus 5.6. Pick another model if your
+  # agreement with them says zero retention.
+  claude-opus:
+    provider: anthropic
+    upstream_model: claude-opus-5-6
+    tier: strong
+    input_usd_per_mtok: 4.00
+    output_usd_per_mtok: 20.00
+    default_max_tokens: 16000
+  fallback-large:
+    provider: fallback
+    upstream_model: ${FALLBACK_LARGE_MODEL}
+    tier: strong
+    input_usd_per_mtok: ${FALLBACK_LARGE_INPUT_USD_PER_MTOK}
+    output_usd_per_mtok: ${FALLBACK_LARGE_OUTPUT_USD_PER_MTOK}
+    default_max_tokens: 4096
+
+tenants:
+  # printf %s "$KEY" | sha256sum
+  example-team:
+    api_key_sha256: ${EXAMPLE_TEAM_KEY_SHA256}
+    requests_per_minute: 300
+    burst: 50
+    daily_budget_usd: 50.0
+
+cache:
+  backend: postgres
+  ttl_s: 86400
+  max_entries: 100000
+
+routing:
+  policy: learned
+  # Costs strong-tier prices on 2% of the traffic. Without it, nobody can say whether the router
+  # still sends the right requests to the weak tier.
+  holdout_fraction: 0.02
+
+# Shared state: without these two, rate limits, budgets and the cache are per replica.
+redis_url: ${LLMGATE_REDIS_URL}
+postgres_dsn: ${LLMGATE_POSTGRES_DSN}

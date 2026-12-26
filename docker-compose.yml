@@ -1,0 +1,71 @@
+# The demo stack: mock upstreams, no API keys. The passwords below are for localhost only.
+name: llmgate
+
+services:
+  gateway:
+    build: .
+    image: llmgate:demo
+    command: ["--config", "/etc/llmgate/gateway.yaml"]
+    environment:
+      LLMGATE_REDIS_URL: redis://redis:6379/0
+      LLMGATE_POSTGRES_DSN: postgresql://llmgate:llmgate@postgres:5432/llmgate
+    volumes:
+      - ./deploy/gateway.demo.yaml:/etc/llmgate/gateway.yaml:ro
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  redis:
+    image: redis:8-alpine
+    # Rate limits and today's spend are small, and a full Redis must refuse writes, not evict them.
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16
+    environment:
+      POSTGRES_USER: llmgate
+      POSTGRES_PASSWORD: llmgate
+      POSTGRES_DB: llmgate
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      # Over TCP: the server that runs the first-start scripts answers on the local socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "llmgate"]
+      interval: 2s
+      retries: 30
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    volumes: ["./deploy/prometheus:/etc/prometheus:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 2s
+      retries: 30
+
+  grafana:
+    image: grafana/grafana:12.4.18
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/llmgate.json
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 2s
+      retries: 60
+
+volumes:
+  postgres:

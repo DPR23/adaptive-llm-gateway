@@ -1,0 +1,10 @@
+# Everything is excluded unless listed, so a stray .env or data file can never enter an image.
+*
+!pyproject.toml
+!README.md
+!src
+!artifacts/router
+!config/demo.yaml
+!deploy/requirements.lock
+!scripts/download_model.py
+**/__pycache__
