@@ -327,3 +327,22 @@ strong model, breaker states and drift. Being unreachable or more than 5% server
 Drift is only a warning, because a harmless change of topics also moves it. Labels never contain a
 request ID or text, since each new label value creates a new time series.
 *`deploy/prometheus/alerts.yml`*
+
+## Performance and scale
+
+**49. How fast is it, and what limits it?**
+One process on two cores serves about 3,000 cached answers per second and adds 0.6 ms to a typical one.
+New questions are the slow path: about 48 per second, with 25 ms added, because each one needs an
+embedding and that takes most of its 30 ms of CPU. With the embedding switched off it reaches 230, and
+the HTTP client is then the largest cost. I measured with requests sent on a fixed random schedule. A
+test that waits for each answer slows down with the server and hides the queue. The models were
+simulated, so these numbers describe the gateway only.
+*`docs/BENCHMARKS.md`, `bench/loadgen.py`*
+
+**50. How would you handle 100 times the traffic?**
+Start with the bottleneck, the embedding: a smaller or quantised model, or a separate service that
+embeds many questions in one batch, perhaps on a GPU. Then add gateway replicas. Limits, budgets and
+the cache are already shared through Redis and Postgres, while each replica keeps its own breaker,
+which is fine because each one sees enough traffic to decide. Postgres comes next: partition the cache
+by customer and send the request log through a queue. I would measure after each step, because the
+bottleneck moves.

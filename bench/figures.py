@@ -47,7 +47,7 @@ def _saturation(steps: list[dict[str, Any]], path: Path) -> None:
     figure, axis = plt.subplots(figsize=(8, 4))
     for color, name, label, spot in (
         (AQUA, MISS, "Misses", (14, 200)),
-        (ORANGE, PLAIN_MISS, "Misses,\nembedding off", (72, 200)),
+        (ORANGE, PLAIN_MISS, "Misses,\nembedding off", (98, 230)),
         (BLUE, EXACT, "Exact hits", (900, 200)),
     ):
         points = [(s["rate_per_s"], s["added_ms"]["p95"]) for s in steps if s["workload"] == name]
