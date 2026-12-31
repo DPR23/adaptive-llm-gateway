@@ -106,6 +106,9 @@ class GatewayConfig(_Strict):
     postgres_dsn: str | None = None
     embedder: Literal["minilm", "hash"] = "minilm"
     request_log: bool = True
+    # A page at / to try the gateway in a browser. It uses the public demo key, so leave it off
+    # wherever real models are configured.
+    demo_page: bool = False
 
     @model_validator(mode="after")
     def _check_references(self) -> Self:

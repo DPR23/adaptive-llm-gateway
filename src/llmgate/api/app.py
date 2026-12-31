@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from starlette.exceptions import HTTPException
 
+from llmgate.api import demo
 from llmgate.api.routes import Gateway, router
 from llmgate.api.wire import error_response
 from llmgate.cache.memory import MemoryResponseCache
@@ -126,6 +127,8 @@ def create_app(
     # No generated docs: the body is parsed by hand, so they would show an endpoint without one.
     app = FastAPI(title="llmgate", lifespan=lifespan, openapi_url=None)
     app.include_router(router)
+    if cfg.demo_page:
+        app.include_router(demo.router)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(GatewayError, _any_error)
     app.add_exception_handler(Exception, _any_error)

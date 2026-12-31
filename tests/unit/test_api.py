@@ -467,6 +467,15 @@ async def test_metrics_show_every_breaker_even_before_any_traffic(gateway: Gatew
     assert 'llmgate_requests_total{cache="miss",status="503",tier="strong"} 1.0' in text
 
 
+async def test_the_demo_page_is_served_only_when_the_config_asks_for_it(gateway: Gateway) -> None:
+    assert (await gateway.http.get("/")).status_code == 404
+    async with running(config(demo_page=True)) as demo:
+        page = await demo.http.get("/")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert "/v1/chat/completions" in page.text
+
+
 # --- lifecycle ------------------------------------------------------------------------------
 
 

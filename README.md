@@ -17,6 +17,8 @@ Grafana. Runs without any API key against simulated models.
 *Part of the dashboard, showing the demo stack under simulated traffic. The machine was busy with other
 work, so the overhead is higher than in the results below.*
 
+**[Try the live demo](https://adaptive-llm-gateway.onrender.com)** (simulated models; free hosting, so the first visit can take a minute)
+
 ## Results
 
 | | Measured | Details |
@@ -44,7 +46,7 @@ curl -i localhost:8000/v1/chat/completions -H 'Authorization: Bearer demo-key' \
 ```
 
 The headers `x-llmgate-cache`, `x-llmgate-model` and `x-llmgate-tier` say how the answer was made. Send
-the request twice to see a cache hit. Any OpenAI client works with `base_url="http://localhost:8000/v1"`.
+the request twice to see a cache hit, or open `localhost:8000` in a browser. Any OpenAI client works with `base_url="http://localhost:8000/v1"`.
 
 `make demo` starts everything in Docker, with Redis, Postgres, Prometheus and the dashboard above at
 `localhost:3000`. For real models, start from

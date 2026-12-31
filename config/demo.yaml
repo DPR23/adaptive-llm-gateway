@@ -3,7 +3,8 @@
 providers:
   mock-a:
     kind: mock
-    options: { latency_ms: 120, tokens_per_s: 400, failure_rate: 0.0 }
+    # Set the variable to see failover: at 0.6, most calls to this provider fail.
+    options: { latency_ms: 120, tokens_per_s: 400, failure_rate: "${LLMGATE_DEMO_FAILURE_RATE:-0}" }
   mock-b:
     kind: mock
     options: { latency_ms: 200, tokens_per_s: 300, failure_rate: 0.0 }
@@ -24,6 +25,9 @@ tenants:
     requests_per_minute: 600
     burst: 100
     daily_budget_usd: 5.0
+
+# A page at http://localhost:8000 to try it in a browser.
+demo_page: true
 
 redis_url: ${LLMGATE_REDIS_URL:-}
 postgres_dsn: ${LLMGATE_POSTGRES_DSN:-}
