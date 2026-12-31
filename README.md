@@ -17,7 +17,7 @@ Grafana. Runs without any API key against simulated models.
 *Part of the dashboard, showing the demo stack under simulated traffic. The machine was busy with other
 work, so the overhead is higher than in the results below.*
 
-**[Try the live demo](https://adaptive-llm-gateway.onrender.com)** (simulated models; free hosting, so the first visit can take a minute)
+**[Try the live demo](https://adaptive-llm-gateway-t691.onrender.com)** (simulated models; free hosting, so the first visit can take a minute)
 
 ## Results
 
