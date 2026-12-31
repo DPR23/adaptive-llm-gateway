@@ -31,6 +31,8 @@ from llmgate.types import RequestRecord, RouteDecision
 
 KEY = "test-key"
 AUTH = {"authorization": f"Bearer {KEY}"}
+# Far longer than any test takes, so that a slow machine cannot see a breaker recover too early.
+BREAKER_OPEN_S = 60
 
 
 def config(**changes: Any) -> GatewayConfig:
@@ -54,7 +56,11 @@ def config(**changes: Any) -> GatewayConfig:
             },
         },
         "tenants": {"acme": tenant | changes.pop("tenant", {})},
-        "resilience": {"max_attempts": 1, "breaker_min_calls": 1, "breaker_open_s": 0.02},
+        "resilience": {
+            "max_attempts": 1,
+            "breaker_min_calls": 1,
+            "breaker_open_s": BREAKER_OPEN_S,
+        },
         "embedder": "hash",
     }
     return GatewayConfig.model_validate(base | changes)
@@ -427,7 +433,7 @@ async def test_models_lists_the_aliases_and_the_special_names(gateway: Gateway) 
 
 
 async def test_readiness_follows_the_breakers_and_recovers_without_traffic(
-    gateway: Gateway,
+    gateway: Gateway, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert (await gateway.http.get("/readyz")).status_code == 200
 
@@ -442,7 +448,9 @@ async def test_readiness_follows_the_breakers_and_recovers_without_traffic(
     assert (await gateway.http.get("/healthz")).status_code == 200
 
     # An unready replica receives no requests, so time alone has to bring it back.
-    await asyncio.sleep(0.03)
+    breaker = gateway.app.state.gateway.executor._breakers["large"]
+    later = breaker._clock() + BREAKER_OPEN_S
+    monkeypatch.setattr(breaker, "_clock", lambda: later)
     assert (await gateway.http.get("/readyz")).status_code == 200
 
 
